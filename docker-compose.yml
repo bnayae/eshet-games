@@ -1,0 +1,95 @@
+version: '3.8'
+
+services:
+  # PostgreSQL Database
+  postgres:
+    image: postgres:16-alpine
+    container_name: eshet-games-db
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: eshet_user
+      POSTGRES_PASSWORD: eshet_password
+      POSTGRES_DB: eshet_games
+      PGDATA: /var/lib/postgresql/data/pgdata
+    ports:
+      - "5432:5432"
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+      - ./docker/init-db:/docker-entrypoint-initdb.d
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U eshet_user -d eshet_games"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+    networks:
+      - eshet-network
+
+  # Next.js Application (optional - can run locally too)
+  app:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    container_name: eshet-games-app
+    restart: unless-stopped
+    ports:
+      - "3000:3000"
+      - "3001:3001"
+    environment:
+      - NODE_ENV=development
+      - DATABASE_URL=postgresql://eshet_user:eshet_password@postgres:5432/eshet_games?schema=public
+      - NEXTAUTH_URL=http://localhost:3000
+      - NEXTAUTH_SECRET=${NEXTAUTH_SECRET}
+      - SOCKET_SERVER_URL=http://localhost:3001
+      - NEXT_PUBLIC_APP_NAME=Eshet Games
+      - NEXT_PUBLIC_APP_URL=http://localhost:3000
+      - GOOGLE_CLIENT_ID=${GOOGLE_CLIENT_ID:-}
+      - GOOGLE_CLIENT_SECRET=${GOOGLE_CLIENT_SECRET:-}
+      - GITHUB_CLIENT_ID=${GITHUB_CLIENT_ID:-}
+      - GITHUB_CLIENT_SECRET=${GITHUB_CLIENT_SECRET:-}
+    volumes:
+      - .:/app
+      - /app/node_modules
+      - /app/.next
+    depends_on:
+      postgres:
+        condition: service_healthy
+    networks:
+      - eshet-network
+    command: >
+      sh -c "
+        echo 'Waiting for database to be ready...' &&
+        yarn run db:generate &&
+        yarn run db:push &&
+        echo 'Starting Next.js application...' &&
+        yarn run dev
+      "
+
+  # pgAdmin (optional - for database management UI)
+  pgadmin:
+    image: dpage/pgadmin4:latest
+    container_name: eshet-games-pgadmin
+    restart: unless-stopped
+    environment:
+      PGADMIN_DEFAULT_EMAIL: admin@eshetgames.local
+      PGADMIN_DEFAULT_PASSWORD: admin
+      PGADMIN_CONFIG_SERVER_MODE: 'False'
+    ports:
+      - "5050:80"
+    volumes:
+      - pgadmin_data:/var/lib/pgadmin
+    depends_on:
+      - postgres
+    networks:
+      - eshet-network
+    profiles:
+      - tools
+
+volumes:
+  postgres_data:
+    driver: local
+  pgadmin_data:
+    driver: local
+
+networks:
+  eshet-network:
+    driver: bridge

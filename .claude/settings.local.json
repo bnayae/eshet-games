@@ -1,0 +1,14 @@
+{
+  "permissions": {
+    "allow": [
+      "Bash(npx create-next-app:*)",
+      "Bash(yarn install:*)",
+      "Bash(find:*)",
+      "Bash(yarn add:*)",
+      "Bash(yarn husky:*)",
+      "Bash(yarn db:push:*)"
+    ],
+    "deny": [],
+    "ask": []
+  }
+}

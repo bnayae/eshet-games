@@ -1,0 +1,59 @@
+version: '3.8'
+
+# Docker Compose for Local Development
+# This file only includes dependencies (PostgreSQL, pgAdmin)
+# Run the Next.js app locally with: yarn dev
+
+services:
+  # PostgreSQL Database
+  postgres:
+    image: postgres:16-alpine
+    container_name: eshet-games-db-dev
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: eshet_user
+      POSTGRES_PASSWORD: eshet_password
+      POSTGRES_DB: eshet_games
+      PGDATA: /var/lib/postgresql/data/pgdata
+    ports:
+      - "5432:5432"
+    volumes:
+      - postgres_dev_data:/var/lib/postgresql/data
+      - ./docker/init-db:/docker-entrypoint-initdb.d
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U eshet_user -d eshet_games"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+    networks:
+      - eshet-dev-network
+
+  # pgAdmin (Optional - Database Management UI)
+  pgadmin:
+    image: dpage/pgadmin4:latest
+    container_name: eshet-games-pgadmin-dev
+    restart: unless-stopped
+    environment:
+      PGADMIN_DEFAULT_EMAIL: admin@eshetgames.local
+      PGADMIN_DEFAULT_PASSWORD: admin
+      PGADMIN_CONFIG_SERVER_MODE: 'False'
+      PGADMIN_CONFIG_MASTER_PASSWORD_REQUIRED: 'False'
+    ports:
+      - "5050:80"
+    volumes:
+      - pgadmin_dev_data:/var/lib/pgadmin
+    depends_on:
+      postgres:
+        condition: service_healthy
+    networks:
+      - eshet-dev-network
+
+volumes:
+  postgres_dev_data:
+    driver: local
+  pgadmin_dev_data:
+    driver: local
+
+networks:
+  eshet-dev-network:
+    driver: bridge

@@ -1,0 +1,308 @@
+// This is your Prisma schema file,
+// learn more about it in the docs: https://pris.ly/d/prisma-schema
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+// Authentication Models
+model Account {
+  id                String  @id @default(cuid())
+  userId            String
+  type              String
+  provider          String
+  providerAccountId String
+  refresh_token     String? @db.Text
+  access_token      String? @db.Text
+  expires_at        Int?
+  token_type        String?
+  scope             String?
+  id_token          String? @db.Text
+  session_state     String?
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([provider, providerAccountId])
+  @@index([userId])
+}
+
+model Session {
+  id           String   @id @default(cuid())
+  sessionToken String   @unique
+  userId       String
+  expires      DateTime
+  user         User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId])
+}
+
+enum UserRole {
+  PARENT
+  CHILD
+  ADMIN
+}
+
+model User {
+  id            String    @id @default(cuid())
+  name          String?
+  email         String?   @unique
+  emailVerified DateTime?
+  image         String?
+  role          UserRole  @default(CHILD)
+  createdAt     DateTime  @default(now())
+  updatedAt     DateTime  @updatedAt
+
+  accounts      Account[]
+  sessions      Session[]
+  childProfiles ChildProfile[] @relation("ParentChildren")
+  ownProfile    ChildProfile?  @relation("ChildUser")
+}
+
+model VerificationToken {
+  identifier String
+  token      String   @unique
+  expires    DateTime
+
+  @@unique([identifier, token])
+}
+
+// Children's Profile and Learning Data
+model ChildProfile {
+  id        String   @id @default(cuid())
+  userId    String?  @unique
+  parentId  String
+  name      String
+  avatar    String?
+  age       Int?
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  user              User?              @relation("ChildUser", fields: [userId], references: [id], onDelete: Cascade)
+  parent            User               @relation("ParentChildren", fields: [parentId], references: [id], onDelete: Cascade)
+  achievements      Achievement[]
+  trophies          Trophy[]
+  gameHistory       GameSession[]
+  preferences       ChildPreference?
+  learningProgress  LearningProgress[]
+  multiplayerGames  MultiplayerParticipant[]
+
+  @@index([parentId])
+  @@index([userId])
+}
+
+model ChildPreference {
+  id              String   @id @default(cuid())
+  childProfileId  String   @unique
+  theme           String   @default("default")
+  difficulty      String   @default("medium")
+  soundEnabled    Boolean  @default(true)
+  musicEnabled    Boolean  @default(true)
+  language        String   @default("en")
+  favoriteGames   String[] @default([])
+  customSettings  Json?
+  createdAt       DateTime @default(now())
+  updatedAt       DateTime @updatedAt
+
+  childProfile ChildProfile @relation(fields: [childProfileId], references: [id], onDelete: Cascade)
+}
+
+// Game Sessions and History
+enum GameStatus {
+  IN_PROGRESS
+  COMPLETED
+  ABANDONED
+}
+
+model GameSession {
+  id             String      @id @default(cuid())
+  childProfileId String
+  gameId         String
+  startedAt      DateTime    @default(now())
+  completedAt    DateTime?
+  status         GameStatus  @default(IN_PROGRESS)
+  score          Int?
+  timeSpent      Int?        // in seconds
+  level          Int         @default(1)
+  metadata       Json?       // Store game-specific data
+  createdAt      DateTime    @default(now())
+  updatedAt      DateTime    @updatedAt
+
+  childProfile ChildProfile @relation(fields: [childProfileId], references: [id], onDelete: Cascade)
+  game         Game         @relation(fields: [gameId], references: [id], onDelete: Cascade)
+
+  @@index([childProfileId])
+  @@index([gameId])
+  @@index([startedAt])
+}
+
+// Games Catalog
+enum GameCategory {
+  MATH
+  READING
+  SCIENCE
+  LOGIC
+  CREATIVITY
+  MEMORY
+  LANGUAGE
+  MUSIC
+  SOCIAL
+}
+
+model Game {
+  id                String         @id @default(cuid())
+  name              String
+  description       String
+  category          GameCategory
+  minAge            Int
+  maxAge            Int
+  thumbnail         String?
+  isMultiplayer     Boolean        @default(false)
+  maxPlayers        Int            @default(1)
+  minPlayers        Int            @default(1)
+  difficulty        String         @default("medium")
+  estimatedDuration Int?           // in minutes
+  isActive          Boolean        @default(true)
+  metadata          Json?
+  createdAt         DateTime       @default(now())
+  updatedAt         DateTime       @updatedAt
+
+  sessions          GameSession[]
+  achievements      Achievement[]
+  trophies          Trophy[]
+  learningProgress  LearningProgress[]
+  multiplayerGames  MultiplayerGame[]
+
+  @@index([category])
+  @@index([isActive])
+}
+
+// Achievements System
+enum AchievementType {
+  FIRST_GAME
+  SCORE_MILESTONE
+  TIME_MILESTONE
+  COMPLETION
+  STREAK
+  MASTERY
+  SPECIAL
+}
+
+model Achievement {
+  id              String          @id @default(cuid())
+  childProfileId  String
+  gameId          String
+  type            AchievementType
+  name            String
+  description     String
+  icon            String?
+  pointsAwarded   Int             @default(0)
+  unlockedAt      DateTime        @default(now())
+  metadata        Json?
+
+  childProfile ChildProfile @relation(fields: [childProfileId], references: [id], onDelete: Cascade)
+  game         Game         @relation(fields: [gameId], references: [id], onDelete: Cascade)
+
+  @@index([childProfileId])
+  @@index([gameId])
+}
+
+// Trophy System
+enum TrophyRarity {
+  COMMON
+  RARE
+  EPIC
+  LEGENDARY
+}
+
+model Trophy {
+  id             String       @id @default(cuid())
+  childProfileId String
+  gameId         String
+  name           String
+  description    String
+  icon           String?
+  rarity         TrophyRarity @default(COMMON)
+  earnedAt       DateTime     @default(now())
+  metadata       Json?
+
+  childProfile ChildProfile @relation(fields: [childProfileId], references: [id], onDelete: Cascade)
+  game         Game         @relation(fields: [gameId], references: [id], onDelete: Cascade)
+
+  @@index([childProfileId])
+  @@index([gameId])
+}
+
+// Learning Progress Tracking
+model LearningProgress {
+  id             String   @id @default(cuid())
+  childProfileId String
+  gameId         String
+  skillName      String
+  currentLevel   Int      @default(1)
+  maxLevel       Int      @default(10)
+  progress       Float    @default(0) // 0-100 percentage
+  lastPracticed  DateTime @default(now())
+  masteryScore   Float?   // 0-100 percentage
+  metadata       Json?
+  createdAt      DateTime @default(now())
+  updatedAt      DateTime @updatedAt
+
+  childProfile ChildProfile @relation(fields: [childProfileId], references: [id], onDelete: Cascade)
+  game         Game         @relation(fields: [gameId], references: [id], onDelete: Cascade)
+
+  @@unique([childProfileId, gameId, skillName])
+  @@index([childProfileId])
+  @@index([gameId])
+}
+
+// Multiplayer Support
+enum MultiplayerGameStatus {
+  WAITING
+  IN_PROGRESS
+  COMPLETED
+  CANCELLED
+}
+
+model MultiplayerGame {
+  id            String                @id @default(cuid())
+  gameId        String
+  roomCode      String                @unique
+  status        MultiplayerGameStatus @default(WAITING)
+  maxPlayers    Int
+  startedAt     DateTime?
+  completedAt   DateTime?
+  gameState     Json?                 // Store real-time game state
+  createdAt     DateTime              @default(now())
+  updatedAt     DateTime              @updatedAt
+
+  game         Game                      @relation(fields: [gameId], references: [id], onDelete: Cascade)
+  participants MultiplayerParticipant[]
+
+  @@index([gameId])
+  @@index([roomCode])
+  @@index([status])
+}
+
+model MultiplayerParticipant {
+  id               String   @id @default(cuid())
+  multiplayerGameId String
+  childProfileId   String
+  joinedAt         DateTime @default(now())
+  leftAt           DateTime?
+  score            Int?
+  rank             Int?
+  isReady          Boolean  @default(false)
+  metadata         Json?
+
+  multiplayerGame MultiplayerGame @relation(fields: [multiplayerGameId], references: [id], onDelete: Cascade)
+  childProfile    ChildProfile    @relation(fields: [childProfileId], references: [id], onDelete: Cascade)
+
+  @@unique([multiplayerGameId, childProfileId])
+  @@index([multiplayerGameId])
+  @@index([childProfileId])
+}
